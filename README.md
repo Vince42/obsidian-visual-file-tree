@@ -35,9 +35,13 @@ Install [Visual File Tree from the Obsidian Community directory](https://communi
 
 The manifest declares Obsidian 1.10.0 as the minimum version.
 
+## Build
+
+Run `npm ci` followed by `npm run build`. The build checks `src/main.js` and writes the release file `main.js`.
+
 ## Release provenance
 
-The [release workflow](.github/workflows/attest-release.yml) compares the attached files with the tagged source and generates GitHub artifact attestations for them.
+The [release workflow](.github/workflows/attest-release.yml) rebuilds `main.js` from the release tag, verifies the attached files, and generates GitHub artifact attestations.
 
 ## Privacy and license
 
