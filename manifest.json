@@ -1,9 +1,9 @@
 {
   "id": "dateisymbole",
   "name": "Visual File Tree",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "minAppVersion": "1.10.0",
-  "description": "Filters files by extension and shows color-coded levels, topic icons, and aligned file names in the file tree. Customize level colors and file type icons for each vault.",
+  "description": "Groups file variants, filters by extension, and shows color-coded levels, topic icons, and aligned file names. Customize level colors and file type icons for each vault.",
   "author": "Vince42",
   "isDesktopOnly": false
 }

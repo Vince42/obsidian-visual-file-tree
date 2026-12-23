@@ -4,6 +4,8 @@ const { FuzzySuggestModal, Notice, Plugin, PluginSettingTab, Setting, TFile, get
 
 const explorerRow = ".nav-file-title[data-path], .nav-folder-title[data-path]";
 const markerClass = "dateisymbole-icon";
+const variantButtonClass = "visual-file-tree-variant-toggle";
+const variantChildClass = "visual-file-tree-variant-child";
 const levelAttribute = "data-file-tree-level";
 const levelColorProperty = "--dateisymbole-level-color";
 const iconLayoutFallback = `
@@ -85,6 +87,7 @@ module.exports = class ExplorerIcons extends Plugin {
             if (this.running) this.observeExplorers();
         });
         this.registerEvent(workspace.on("layout-change", () => this.observeExplorers()));
+        this.registerEvent(workspace.on("file-open", file => this.revealActiveVariant(file)));
         this.registerEvent(workspace.on("css-change", () => this.updateIconLayouts()));
         this.registerEvent(metadataCache.on("changed", () => this.queueAll()));
         this.registerEvent(metadataCache.on("resolved", () => this.queueAll()));
@@ -223,6 +226,8 @@ module.exports = class ExplorerIcons extends Plugin {
         this.removeFileTypeFilter(pane);
         for (const { selfEl, childrenEl } of Object.values(pane.view.fileItems ?? {})) {
             selfEl?.querySelector("." + markerClass)?.remove();
+            selfEl?.querySelector(":scope > ." + variantButtonClass)?.remove();
+            selfEl?.classList.remove(variantChildClass);
             clearLevel(selfEl);
             clearLevel(childrenEl);
         }
@@ -261,6 +266,7 @@ module.exports = class ExplorerIcons extends Plugin {
         toolbar.after(panel);
 
         const state = {
+            pane,
             tree,
             button,
             panel,
@@ -268,8 +274,17 @@ module.exports = class ExplorerIcons extends Plugin {
             checkboxes: new Map(),
             searchFilter: tree.filter,
             nativeSetSearchFilter: tree.setSearchFilter,
-            hadOwnMethod: Object.hasOwn(tree, "setSearchFilter")
+            hadOwnMethod: Object.hasOwn(tree, "setSearchFilter"),
+            variantByItem: new WeakMap(),
+            expandedVariants: new Set()
         };
+        if (typeof view.getSortedFolderItems === "function" && typeof view.requestSort === "function" &&
+            typeof tree.applySearchFilter === "function") {
+            state.nativeGetSortedFolderItems = view.getSortedFolderItems;
+            state.hadOwnFolderItemsMethod = Object.hasOwn(view, "getSortedFolderItems");
+            state.getSortedFolderItems = folder => this.groupFolderItems(state, folder);
+            view.getSortedFolderItems = state.getSortedFolderItems;
+        }
         // The name search and the extension filter share the native tree filter.
         state.setSearchFilter = searchFilter => {
             state.searchFilter = searchFilter;
@@ -291,6 +306,7 @@ module.exports = class ExplorerIcons extends Plugin {
             button.focus();
         });
         this.applyFileTypeFilter(state);
+        if (state.getSortedFolderItems) view.requestSort();
     }
 
     removeFileTypeFilter(pane) {
@@ -304,18 +320,95 @@ module.exports = class ExplorerIcons extends Plugin {
             else delete tree.setSearchFilter;
             state.nativeSetSearchFilter.call(tree, state.searchFilter);
         }
+        const { view } = pane;
+        if (state.getSortedFolderItems && view.getSortedFolderItems === state.getSortedFolderItems) {
+            if (state.hadOwnFolderItemsMethod) view.getSortedFolderItems = state.nativeGetSortedFolderItems;
+            else delete view.getSortedFolderItems;
+            if (pane.container.isConnected) view.requestSort();
+        }
         pane.fileFilter = null;
     }
 
     applyFileTypeFilter(state) {
         const { tree, searchFilter, nativeSetSearchFilter, button } = state;
         const selected = this.visibleExtensions;
-        const filter = item => {
+        state.baseFilter = item => {
             if (item.file instanceof TFile && !selected.has(item.file.extension.toLowerCase())) return false;
             return searchFilter ? searchFilter(item) : true;
         };
-        nativeSetSearchFilter.call(tree, filter);
+        nativeSetSearchFilter.call(tree, item => {
+            const group = state.variantByItem.get(item);
+            if (!group) return state.baseFilter(item);
+            const variants = this.visibleFileVariants(state, group);
+            return variants.includes(item) && (item === variants[0] || state.expandedVariants.has(group.key));
+        });
         button.classList.toggle("is-active", state.availableExtensions.some(extension => !selected.has(extension)));
+        this.queuePane(state.pane);
+    }
+
+    groupFolderItems(state, folder) {
+        const sortedItems = state.nativeGetSortedFolderItems.call(state.pane.view, folder);
+        this.queuePane(state.pane);
+        const filesByName = new Map();
+        for (const item of sortedItems) {
+            if (!(item.file instanceof TFile)) continue;
+            state.variantByItem.delete(item);
+            const basename = item.file.basename;
+            const matches = filesByName.get(basename);
+            if (matches) matches.push(item);
+            else filesByName.set(basename, [item]);
+        }
+
+        let hasVariants = false;
+        for (const [basename, items] of filesByName) {
+            if (items.length < 2) continue;
+            hasVariants = true;
+            const first = items[0];
+            const markdown = items.find(item => isMarkdown(item.file));
+            const group = {
+                key: folder.path + "/" + basename,
+                first,
+                items: markdown && markdown !== first ? [markdown, ...items.filter(item => item !== markdown)] : items
+            };
+            for (const item of items) state.variantByItem.set(item, group);
+        }
+        if (!hasVariants) return sortedItems;
+
+        const groupedItems = [];
+        for (const item of sortedItems) {
+            const group = state.variantByItem.get(item);
+            if (!group) groupedItems.push(item);
+            else if (item === group.first) groupedItems.push(...group.items);
+        }
+        return groupedItems;
+    }
+
+    visibleFileVariants(state, group) {
+        const showUnsupported = this.app.vault.getConfig("showUnsupportedFiles");
+        if (group.baseFilter !== state.baseFilter || group.showUnsupported !== showUnsupported) {
+            group.baseFilter = state.baseFilter;
+            group.showUnsupported = showUnsupported;
+            group.visible = group.items.filter(item => state.baseFilter(item) &&
+                (typeof item.shouldDisplay !== "function" || item.shouldDisplay()));
+        }
+        return group.visible;
+    }
+
+    revealActiveVariant(file) {
+        if (!file) return;
+        for (const pane of this.panes.values()) {
+            const { fileFilter: state, view } = pane;
+            if (!state || !view.autoRevealFile) continue;
+            const item = view.fileItems?.[file.path];
+            const group = state.variantByItem.get(item);
+            if (!group || state.expandedVariants.has(group.key)) continue;
+            const variants = this.visibleFileVariants(state, group);
+            if (variants[0] === item || !variants.includes(item)) continue;
+            state.expandedVariants.add(group.key);
+            state.tree.applySearchFilter();
+            view.revealActiveFile?.();
+            this.queuePane(pane);
+        }
     }
 
     availableFileExtensions() {
@@ -413,7 +506,7 @@ module.exports = class ExplorerIcons extends Plugin {
         if (pane.frame !== null) return;
         pane.frame = pane.window.requestAnimationFrame(() => {
             pane.frame = null;
-            for (const row of pane.container.querySelectorAll(explorerRow)) this.updateRow(row);
+            for (const row of pane.container.querySelectorAll(explorerRow)) this.updateRow(pane, row);
         });
     }
 
@@ -523,7 +616,47 @@ module.exports = class ExplorerIcons extends Plugin {
         glyph.style.maskImage = "url(" + JSON.stringify(maskUrl) + ")";
     }
 
-    updateRow(row) {
+    updateVariantRow(pane, row, item) {
+        const state = pane.fileFilter;
+        const group = state?.variantByItem.get(item);
+        const variants = group ? this.visibleFileVariants(state, group) : [];
+        const primary = variants.length > 1 && variants[0] === item;
+        row.classList.toggle(variantChildClass, variants.length > 1 && !primary && variants.includes(item));
+        let button = row.querySelector(":scope > ." + variantButtonClass);
+        if (!primary) {
+            button?.remove();
+            return;
+        }
+
+        if (!button) {
+            button = row.ownerDocument.createElement("button");
+            button.type = "button";
+            button.className = "clickable-icon " + variantButtonClass;
+            setIcon(button, "chevron-right");
+            for (const type of ["pointerdown", "mousedown", "dblclick"]) {
+                button.addEventListener(type, event => event.stopPropagation());
+            }
+            button.addEventListener("keydown", event => {
+                if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+            });
+            button.addEventListener("click", event => {
+                event.stopPropagation();
+                const current = pane.fileFilter;
+                const rowItem = pane.view.fileItems?.[row.dataset.path];
+                const rowGroup = current?.variantByItem.get(rowItem);
+                if (!rowGroup) return;
+                if (!current.expandedVariants.delete(rowGroup.key)) current.expandedVariants.add(rowGroup.key);
+                current.tree.applySearchFilter();
+                this.queuePane(pane);
+            });
+            row.prepend(button);
+        }
+        const expanded = state.expandedVariants.has(group.key);
+        button.setAttribute("aria-expanded", String(expanded));
+        button.setAttribute("aria-label", (expanded ? "Hide" : "Show") + " file variants for " + item.file.basename);
+    }
+
+    updateRow(pane, row) {
         const path = row.dataset.path;
         if (!path) return;
         const folderRow = row.classList.contains("nav-folder-title");
@@ -533,6 +666,8 @@ module.exports = class ExplorerIcons extends Plugin {
         if (folderRow) {
             const children = row.parentElement?.querySelector(":scope > .nav-folder-children");
             setLevel(children, depth + 1, this.levelColors.get(depth + 1));
+        } else {
+            this.updateVariantRow(pane, row, pane.view.fileItems?.[path]);
         }
 
         const name = row.querySelector(":scope > .nav-file-title-content, :scope > .nav-folder-title-content");

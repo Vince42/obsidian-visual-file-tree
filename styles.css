@@ -92,6 +92,34 @@
     border-radius: 2px;
 }
 
+.nav-file-title > .visual-file-tree-variant-toggle {
+    --visual-file-tree-toggle-size: var(--icon-size, 16px);
+    display: inline-flex;
+    flex: none;
+    align-self: stretch;
+    justify-content: center;
+    align-items: center;
+    inline-size: var(--visual-file-tree-toggle-size);
+    block-size: auto;
+    min-block-size: 0;
+    margin-inline-start: calc(-1 * var(--visual-file-tree-toggle-size));
+    padding: 0;
+    color: var(--file-tree-level-color, var(--text-muted));
+}
+
+.visual-file-tree-variant-toggle > svg {
+    inline-size: 14px;
+    block-size: 14px;
+}
+
+.visual-file-tree-variant-toggle[aria-expanded="true"] > svg {
+    transform: rotate(90deg);
+}
+
+.nav-file-title.visual-file-tree-variant-child {
+    margin-inline-start: var(--size-4-4, 16px);
+}
+
 .visual-file-tree-color-value {
     width: 7em;
 }
