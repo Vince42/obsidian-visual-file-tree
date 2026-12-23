@@ -1,2 +1,34 @@
-# visual-file-tree
-An Obsidian file explorer with level colors, file type icons, and extension filtering.
+# Visual File Tree
+
+Visual File Tree adds configurable level colors, file type icons, and extension filtering to Obsidian's file explorer. Each vault has its own settings.
+
+## What it does
+
+- Color the guide lines, expand arrows, and icons at each folder depth.
+- Assign an Obsidian icon or an SVG from the vault to a file extension. For example, give every PDF the same custom icon.
+- Show or hide individual extensions with the filter button in the file explorer toolbar.
+- Keep file names aligned by reserving the icon's space on rows without an icon.
+
+Markdown notes can define an `icon` property with an Obsidian icon name, an emoji, or a link to a vault image. An individual note icon takes precedence. A folder can define its icon in its `__Index.md` note. Markdown notes can inherit that folder icon.
+
+## Configuration
+
+Open **Settings → Visual File Tree**.
+
+1. Under **Level colors**, choose a color or enter a six-digit hex value. Use the reset button to restore the default for a level.
+2. Under **File type icons**, enter an extension such as `pdf` and select **Choose icon**. Search for an Obsidian icon or the name of an SVG in your vault.
+3. Use **Filter by file extension** in the file explorer toolbar to choose which file types are visible.
+
+## Manual installation
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/Vince42/visual-file-tree/releases/latest).
+2. Place the files in the vault's `.obsidian/plugins/dateisymbole/` folder.
+3. Reload Obsidian and enable **Visual File Tree** under **Community plugins**.
+
+The manifest declares Obsidian 1.10.0 as the minimum version.
+
+## Privacy and license
+
+The plugin works locally and makes no network requests. Obsidian stores its preferences in the vault's configuration folder.
+
+Visual File Tree is released under the [MIT License](LICENSE).

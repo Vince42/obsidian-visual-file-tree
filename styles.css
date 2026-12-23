@@ -1,0 +1,120 @@
+:root {
+    --dateisymbole-icon-size: 1.05em;
+}
+
+:is(.nav-file-title-content, .nav-folder-title-content) > .dateisymbole-icon {
+    display: inline-flex;
+    width: var(--dateisymbole-icon-size);
+    height: var(--dateisymbole-icon-size);
+    align-items: center;
+    justify-content: center;
+    margin-inline-end: 0.4em;
+    vertical-align: -0.13em;
+    line-height: 1;
+    overflow: visible;
+    pointer-events: none;
+    color: var(--dateisymbole-level-color, var(--file-tree-guide-color, var(--file-tree-level-color)));
+}
+
+.dateisymbole-icon > svg,
+.dateisymbole-mask {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.dateisymbole-mask {
+    background-color: currentColor;
+    mask-position: center;
+    mask-size: contain;
+    mask-repeat: no-repeat;
+}
+
+[data-file-tree-level] {
+    --dateisymbole-level-color: initial;
+    --file-tree-level-color: var(--dateisymbole-level-color, var(--dateisymbole-default-level-color));
+}
+
+[data-file-tree-level="0"] { --dateisymbole-default-level-color: #6baaa5; }
+[data-file-tree-level="1"] { --dateisymbole-default-level-color: var(--color-blue); }
+[data-file-tree-level="2"] { --dateisymbole-default-level-color: var(--color-purple); }
+[data-file-tree-level="3"] { --dateisymbole-default-level-color: var(--color-orange); }
+[data-file-tree-level="4"] { --dateisymbole-default-level-color: var(--color-green); }
+[data-file-tree-level="5"] { --dateisymbole-default-level-color: var(--color-pink); }
+[data-file-tree-level="6"] { --dateisymbole-default-level-color: var(--color-yellow); }
+[data-file-tree-level="7"] { --dateisymbole-default-level-color: var(--color-red); }
+[data-file-tree-level="8"] { --dateisymbole-default-level-color: var(--color-cyan); }
+
+.nav-folder-title[data-file-tree-level] {
+    --nav-collapse-icon-color: var(--file-tree-level-color);
+    --nav-collapse-icon-color-collapsed: var(--file-tree-level-color);
+}
+
+.nav-folder-children[data-file-tree-level] {
+    --nav-indentation-guide-width: 2px;
+    --file-tree-guide-color: var(--dateisymbole-level-color, color-mix(in srgb, var(--file-tree-level-color) 65%, transparent));
+    --nav-indentation-guide-color: var(--file-tree-guide-color);
+}
+
+.nav-folder-children[data-file-tree-level]:has(> .nav-file > .nav-file-title.is-active) {
+    --file-tree-guide-color: var(--file-tree-level-color);
+}
+
+.dateisymbole-extension-filter {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(5.5em, 1fr));
+    gap: var(--size-2-2);
+    margin: 0 var(--size-4-2) var(--size-4-2);
+    padding: var(--size-2-2);
+    background: var(--background-secondary-alt);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+}
+
+.dateisymbole-extension-filter[hidden] {
+    display: none;
+}
+
+.dateisymbole-extension-option {
+    display: flex;
+    align-items: center;
+    gap: var(--size-4-2);
+    min-height: var(--input-height);
+    padding-inline: var(--size-2-2);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dateisymbole-extension-option > input[type="checkbox"] {
+    flex: none;
+    margin: 0;
+    border-radius: 2px;
+}
+
+.visual-file-tree-color-value {
+    width: 7em;
+}
+
+.visual-file-tree-color-value[aria-invalid="true"] {
+    border-color: var(--text-error);
+}
+
+.visual-file-tree-icon-preview {
+    display: inline-flex;
+    flex: none;
+    width: var(--icon-size, 18px);
+    height: var(--icon-size, 18px);
+    align-items: center;
+    justify-content: center;
+}
+
+.visual-file-tree-icon-preview > svg {
+    width: 100%;
+    height: 100%;
+}
+
+.visual-file-tree-icon-choice .visual-file-tree-icon-preview {
+    margin-inline-end: var(--size-4-2);
+    vertical-align: middle;
+}
