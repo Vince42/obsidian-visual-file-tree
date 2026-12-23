@@ -21,7 +21,7 @@ Open **Settings → Visual File Tree**.
 
 ## Manual installation
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/Vince42/visual-file-tree/releases/latest).
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/Vince42/obsidian-visual-file-tree/releases/latest).
 2. Place the files in the vault's `.obsidian/plugins/dateisymbole/` folder.
 3. Reload Obsidian and enable **Visual File Tree** under **Community plugins**.
 
