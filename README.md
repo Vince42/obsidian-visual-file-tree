@@ -20,7 +20,7 @@ Files in the same folder that differ only by extension appear as one collapsed g
 Open **Settings → Visual File Tree**.
 
 1. Under **Level colors**, choose a color or enter a six-digit hex value. Use the reset button to restore the default for a level.
-2. Under **File type icons**, enter an extension such as `pdf` and select **Choose icon**. Search for an Obsidian icon or the name of an SVG in your vault.
+2. Under **File type icons**, enter an extension such as `pdf` and select **Choose icon**. Search for an Obsidian icon or enter the name or path of a vault SVG.
 3. Use **Filter by file extension** in the file explorer toolbar to choose which file types are visible.
 
 ## Installation
@@ -35,8 +35,12 @@ Install [Visual File Tree from the Obsidian Community directory](https://communi
 
 The manifest declares Obsidian 1.10.0 as the minimum version.
 
+## Release provenance
+
+The [release workflow](.github/workflows/attest-release.yml) compares the attached files with the tagged source and generates GitHub artifact attestations for them.
+
 ## Privacy and license
 
-The plugin works locally and makes no network requests. Obsidian stores its preferences in the vault's configuration folder.
+The plugin works locally and makes no network requests. It uses file explorer entries to discover extensions and SVGs, and reads the note’s `icon` property to display note icons. Obsidian stores its preferences in the vault's configuration folder.
 
 Visual File Tree is released under the [MIT License](LICENSE).

@@ -6,6 +6,7 @@ const explorerRow = ".nav-file-title[data-path], .nav-folder-title[data-path]";
 const markerClass = "dateisymbole-icon";
 const variantButtonClass = "visual-file-tree-variant-toggle";
 const variantChildClass = "visual-file-tree-variant-child";
+const activeFolderGuideClass = "visual-file-tree-active-guide";
 const levelAttribute = "data-file-tree-level";
 const levelColorProperty = "--dateisymbole-level-color";
 const iconLayoutFallback = `
@@ -71,6 +72,7 @@ module.exports = class ExplorerIcons extends Plugin {
     renderedIcons = new WeakMap();
     folderIcons = new Map();
     visibleExtensions = new Set(defaultVisibleExtensions);
+    levelCount = defaultLevelCount;
     levelColors = new Map();
     extensionIcons = new Map();
     settingsWrites = Promise.resolve();
@@ -87,7 +89,10 @@ module.exports = class ExplorerIcons extends Plugin {
             if (this.running) this.observeExplorers();
         });
         this.registerEvent(workspace.on("layout-change", () => this.observeExplorers()));
-        this.registerEvent(workspace.on("file-open", file => this.revealActiveVariant(file)));
+        this.registerEvent(workspace.on("file-open", file => {
+            this.revealActiveVariant(file);
+            this.queueAll();
+        }));
         this.registerEvent(workspace.on("css-change", () => this.updateIconLayouts()));
         this.registerEvent(metadataCache.on("changed", () => this.queueAll()));
         this.registerEvent(metadataCache.on("resolved", () => this.queueAll()));
@@ -223,6 +228,7 @@ module.exports = class ExplorerIcons extends Plugin {
     removePane(pane) {
         pane.observer.disconnect();
         if (pane.frame !== null) pane.window.cancelAnimationFrame(pane.frame);
+        pane.activeFolderGuide?.classList.remove(activeFolderGuideClass);
         this.removeFileTypeFilter(pane);
         for (const { selfEl, childrenEl } of Object.values(pane.view.fileItems ?? {})) {
             selfEl?.querySelector("." + markerClass)?.remove();
@@ -270,7 +276,6 @@ module.exports = class ExplorerIcons extends Plugin {
             tree,
             button,
             panel,
-            availableExtensions: this.availableFileExtensions(),
             checkboxes: new Map(),
             searchFilter: tree.filter,
             nativeSetSearchFilter: tree.setSearchFilter,
@@ -330,10 +335,25 @@ module.exports = class ExplorerIcons extends Plugin {
     }
 
     applyFileTypeFilter(state) {
-        const { tree, searchFilter, nativeSetSearchFilter, button } = state;
+        const { tree, searchFilter, nativeSetSearchFilter } = state;
+        const { vault, viewRegistry } = this.app;
         const selected = this.visibleExtensions;
+        const availableExtensions = new Set([...defaultVisibleExtensions, ...selected]);
+        const svgPaths = new Set();
+        const showUnsupported = vault.getConfig("showUnsupportedFiles");
+        state.availableExtensions = availableExtensions;
+        state.svgPaths = svgPaths;
         state.baseFilter = item => {
-            if (item.file instanceof TFile && !selected.has(item.file.extension.toLowerCase())) return false;
+            const file = item.file;
+            if (file instanceof TFile) {
+                const extension = file.extension.toLowerCase();
+                if (!availableExtensions.has(extension) &&
+                    (showUnsupported || viewRegistry.isExtensionRegistered(file.extension))) {
+                    availableExtensions.add(extension);
+                }
+                if (extension === "svg") svgPaths.add(file.path);
+                if (!selected.has(extension)) return false;
+            }
             return searchFilter ? searchFilter(item) : true;
         };
         nativeSetSearchFilter.call(tree, item => {
@@ -342,12 +362,13 @@ module.exports = class ExplorerIcons extends Plugin {
             const variants = this.visibleFileVariants(state, group);
             return variants.includes(item) && (item === variants[0] || state.expandedVariants.has(group.key));
         });
-        button.classList.toggle("is-active", state.availableExtensions.some(extension => !selected.has(extension)));
         this.queuePane(state.pane);
     }
 
     groupFolderItems(state, folder) {
         const sortedItems = state.nativeGetSortedFolderItems.call(state.pane.view, folder);
+        const depth = folder.path === "/" ? 0 : folder.path.split("/").length;
+        this.levelCount = Math.max(this.levelCount, depth + (sortedItems.length ? 1 : 0));
         this.queuePane(state.pane);
         const filesByName = new Map();
         for (const item of sortedItems) {
@@ -411,24 +432,22 @@ module.exports = class ExplorerIcons extends Plugin {
         }
     }
 
-    availableFileExtensions() {
-        const { vault, viewRegistry } = this.app;
-        const showUnsupported = vault.getConfig("showUnsupportedFiles");
-        const extensions = new Set([...defaultVisibleExtensions, ...this.visibleExtensions]);
-        for (const file of vault.getFiles()) {
-            if (showUnsupported || viewRegistry.isExtensionRegistered(file.extension)) {
-                extensions.add(file.extension.toLowerCase());
-            }
+    explorerSvgPaths() {
+        for (const pane of this.panes.values()) {
+            const state = pane.fileFilter;
+            if (!state) continue;
+            this.applyFileTypeFilter(state);
+            return state.svgPaths;
         }
-        return [...extensions].sort();
+        return new Set();
     }
 
     showExtensionChoices(state) {
         const { panel, checkboxes } = state;
+        this.applyFileTypeFilter(state);
         panel.replaceChildren();
         checkboxes.clear();
-        state.availableExtensions = this.availableFileExtensions();
-        for (const extension of state.availableExtensions) {
+        for (const extension of [...state.availableExtensions].sort()) {
             const label = panel.createEl("label", { cls: "dateisymbole-extension-option" });
             const checkbox = label.createEl("input", { attr: { type: "checkbox" } });
             label.createSpan({ text: extension ? "." + extension : "No extension" });
@@ -443,7 +462,6 @@ module.exports = class ExplorerIcons extends Plugin {
         }
         panel.hidden = false;
         state.button.setAttribute("aria-expanded", "true");
-        this.applyFileTypeFilter(state);
     }
 
     closeExtensionChoices(state) {
@@ -506,8 +524,21 @@ module.exports = class ExplorerIcons extends Plugin {
         if (pane.frame !== null) return;
         pane.frame = pane.window.requestAnimationFrame(() => {
             pane.frame = null;
+            const state = pane.fileFilter;
+            if (state) state.button.classList.toggle("is-active", [...state.availableExtensions]
+                .some(extension => !this.visibleExtensions.has(extension)));
             for (const row of pane.container.querySelectorAll(explorerRow)) this.updateRow(pane, row);
+            this.updateActiveFolderGuide(pane);
         });
+    }
+
+    updateActiveFolderGuide(pane) {
+        const row = pane.container.querySelector(".nav-folder-children > .nav-file > .nav-file-title.is-active");
+        const children = row?.parentElement.parentElement ?? null;
+        if (pane.activeFolderGuide === children) return;
+        pane.activeFolderGuide?.classList.remove(activeFolderGuideClass);
+        children?.classList.add(activeFolderGuideClass);
+        pane.activeFolderGuide = children;
     }
 
     iconFor(file) {
@@ -662,6 +693,7 @@ module.exports = class ExplorerIcons extends Plugin {
         const folderRow = row.classList.contains("nav-folder-title");
         const depth = path === "/" ? -1 : path.split("/").length - 1;
         const rowDepth = Math.max(0, depth);
+        this.levelCount = Math.max(this.levelCount, rowDepth + 1);
         setLevel(row, rowDepth, this.levelColors.get(rowDepth));
         if (folderRow) {
             const children = row.parentElement?.querySelector(":scope > .nav-folder-children");
@@ -703,11 +735,8 @@ class FileTreeSettings extends PluginSettingTab {
         containerEl.empty();
         new Setting(containerEl).setName("Level colors").setHeading();
 
-        const levelCount = this.app.vault.getAllLoadedFiles().reduce(
-            (count, file) => Math.max(count, file.path.split("/").length), defaultLevelCount
-        );
         const depths = new Set(plugin.levelColors.keys());
-        for (let depth = 0; depth < levelCount; depth++) depths.add(depth);
+        for (let depth = 0; depth < plugin.levelCount; depth++) depths.add(depth);
         for (const depth of [...depths].sort((a, b) => a - b)) this.addLevelColor(containerEl, depth);
 
         this.displayExtensionIcons(containerEl.createDiv());
@@ -817,16 +846,28 @@ class FileTypeIconPicker extends FuzzySuggestModal {
         super(app);
         this.plugin = plugin;
         this.onSelect = onSelect;
+        this.svgPaths = plugin.explorerSvgPaths();
         this.choices = [
             ...getIconIds().map(value => ({ kind: "symbol", value })),
-            ...app.vault.getFiles().filter(file => file.extension.toLowerCase() === "svg")
-                .map(file => ({ kind: "svg", value: file.path }))
+            ...Array.from(this.svgPaths, value => ({ kind: "svg", value }))
         ];
-        this.setPlaceholder("Search icons and vault SVGs");
+        this.setPlaceholder("Search icons or enter a vault SVG path");
     }
 
     getItems() {
-        return this.choices;
+        return this.typedSvg ? [...this.choices, this.typedSvg] : this.choices;
+    }
+
+    getSuggestions(query) {
+        const name = query.trim();
+        const { vault, metadataCache } = this.app;
+        const file = /\.svg$/iu.test(name)
+            ? vault.getFileByPath(name) ?? metadataCache.getFirstLinkpathDest(name, "")
+            : null;
+        this.typedSvg = file?.extension?.toLowerCase() === "svg" && !this.svgPaths.has(file.path)
+            ? { kind: "svg", value: file.path }
+            : null;
+        return super.getSuggestions(name);
     }
 
     getItemText(rule) {

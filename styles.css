@@ -57,7 +57,7 @@
     --nav-indentation-guide-color: var(--file-tree-guide-color);
 }
 
-.nav-folder-children[data-file-tree-level]:has(> .nav-file > .nav-file-title.is-active) {
+.nav-folder-children[data-file-tree-level].visual-file-tree-active-guide {
     --file-tree-guide-color: var(--file-tree-level-color);
 }
 
